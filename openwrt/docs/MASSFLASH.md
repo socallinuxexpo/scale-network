@@ -89,14 +89,14 @@ is empty again after a reboot. Nothing but the JunOS images is cached.
 Optionally fill the cache before plugging in a batch of switches:
 
 ```
-~$ curl -o /dev/null http://192.168.252.1/images/junos-arm-32-25.2R1.9.tgz
-~$ curl -o /dev/null http://192.168.252.1/images/jinstall-ex-4300-21.4R3.15-signed.tgz
+~$ curl -o /dev/null http://192.168.251.1/images/junos-arm-32-25.2R1.9.tgz
+~$ curl -o /dev/null http://192.168.251.1/images/jinstall-ex-4300-21.4R3.15-signed.tgz
 ```
 
 Check if an image is served from the cache (`HIT`) or from upstream (`MISS`):
 
 ```
-~$ curl -sI http://192.168.252.1/images/junos-arm-32-25.2R1.9.tgz | grep X-Cache-Status
+~$ curl -sI http://192.168.251.1/images/junos-arm-32-25.2R1.9.tgz | grep X-Cache-Status
 ```
 
 Throw away the cached images, for example after a bad download:

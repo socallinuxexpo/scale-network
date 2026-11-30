@@ -7,12 +7,14 @@
 let
   cfg = config.scale-network.massflash;
 
-  # Address of this station on the flashing vlan (flash0.503)
+  # Address of this station on the flashing vlan (flash0.503), as seen by
+  # the APs
   stationIP = "192.168.252.1";
 
-  # Juniper switches lease out of this /24 of the flashing /22, everything
-  # else (the APs) stays in the lower part of the range.
-  ztpNet = "192.168.255";
+  # Juniper switches get a /24 of their own on the same vlan, with the
+  # station as their gateway, resolver and ZTP server.
+  ztpNet = "192.168.251";
+  ztpStationIP = "${ztpNet}.1";
 
   # Upstream server holding the JunOS images, the loader script and the CGI
   # that hands each switch its config.
@@ -93,21 +95,12 @@ let
 
   # Order matters: a class can only reference classes defined before it.
   keaClientClasses = lib.flatten [
-    # Every Juniper EX switch gets internet access and is kept away from the
-    # massflash hook, whether or not we have ZTP settings for the model.
+    # Every Juniper EX switch lands in the switch subnet, which gives it
+    # internet access and keeps it away from the massflash hook, whether or
+    # not we have ZTP settings for the model.
     {
       name = "Juniper-EX-Series";
       test = vendorTest "Juniper-ex";
-      option-data = [
-        {
-          name = "routers";
-          data = stationIP;
-        }
-        {
-          name = "domain-name-servers";
-          data = stationIP;
-        }
-      ];
     }
     (map mkModelClass ztpModels)
     # Only the models above are told to provision themselves, and to do so
@@ -118,7 +111,7 @@ let
       option-data = [
         {
           name = "tftp-server-name";
-          data = stationIP;
+          data = ztpStationIP;
         }
         {
           name = "boot-file-name";
@@ -141,7 +134,7 @@ let
   ];
 
   # The kea hook is global and is not told the vendor class, so go by the
-  # pool the lease came from: switches are never handed to massflash.
+  # subnet the lease came from: switches are never handed to massflash.
   massflashHook = pkgs.writeShellScript "massflash-hook" ''
     case "''${LEASE4_ADDRESS:-}" in
       ${ztpNet}.*) exit 0 ;;
@@ -218,7 +211,10 @@ in
 
         flash503 = {
           matchConfig.Name = "flash0.503";
-          networkConfig.Address = "${stationIP}/22";
+          networkConfig.Address = [
+            "${stationIP}/22"
+            "${ztpStationIP}/24"
+          ];
         };
 
         flash1 = {
@@ -244,7 +240,7 @@ in
       };
 
       # Switches doing ZTP fetch their image and config themselves, so give
-      # their pool a way out through whichever uplink is up.
+      # their subnet a way out through whichever uplink is up.
       nat = {
         enable = true;
         internalIPs = [ "${ztpNet}.0/24" ];
@@ -316,7 +312,7 @@ in
       };
 
       # Let the switches use this station as their resolver
-      resolved.settings.Resolve.DNSStubListenerExtra = stationIP;
+      resolved.settings.Resolve.DNSStubListenerExtra = ztpStationIP;
 
       # Pull through cache in front of the upstream ZTP server. Switches are
       # pointed here by the tftp-server-name kea hands them.
@@ -390,18 +386,34 @@ in
             rebind-timer = 400;
             option-def = keaOptionDefs;
             client-classes = keaClientClasses;
-            subnet4 = [
+            # Both subnets live on the flashing vlan, the client class decides
+            # which one a client is allowed into.
+            shared-networks = [
               {
-                id = 1921682520;
-                subnet = "192.168.252.0/22";
-                pools = [
+                name = "massflash";
+                interface = "flash0.503";
+                subnet4 = [
                   {
-                    pool = "192.168.252.50-192.168.254.254";
+                    id = 1921682520;
+                    subnet = "192.168.252.0/22";
                     client-classes = [ "massflash-default" ];
+                    pools = [ { pool = "192.168.252.50-192.168.254.254"; } ];
                   }
                   {
-                    pool = "${ztpNet}.10-${ztpNet}.250";
+                    id = 1921682510;
+                    subnet = "${ztpNet}.0/24";
                     client-classes = [ "Juniper-EX-Series" ];
+                    pools = [ { pool = "${ztpNet}.10-${ztpNet}.250"; } ];
+                    option-data = [
+                      {
+                        name = "routers";
+                        data = ztpStationIP;
+                      }
+                      {
+                        name = "domain-name-servers";
+                        data = ztpStationIP;
+                      }
+                    ];
                   }
                 ];
               }
