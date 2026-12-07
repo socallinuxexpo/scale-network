@@ -817,6 +817,7 @@ EOF
 
       my $iface = shift(@tokens);
       my $vlans = shift(@tokens);
+      my $nvlan = undef;
       my $poe = shift(@tokens) if ($cmd eq "TRUNK"); # No PoE on Fiber
       my $trunktype = "unknown";
       my @vlans = split(/,/, $vlans);
@@ -840,10 +841,32 @@ EOF
           $vlans[$i] = $vl;
         }
       }
-      $vlans = join(" ", @vlans);
+      # resplit VLAN list to make sure expanded macros are also split.
+      $vlans = join(",", @vlans);
+      @vlans = split(/,/, $vlans);
+      foreach(@vlans)
+      {
+        if ($_ =~ s/^N\///)
+	{
+          if ($nvlan != undef)
+	  {
+            die("Trunktype: $trunktype ERROR: Cannot support multiple native VLANS ($nvlan + $_) on $iface");
+	  }
+	  else
+	  {
+            $nvlan = $_;
+	    if ($Model =~ /ex4200/)
+	    {
+              $_ = undef; # For legacy JunOS must not include native VLAN in allowed VLANs list.
+	    }
+	    debug(8, "Assigned native VLAN $nvlan to $iface\n");
+	  }
+	}
+      }
+      $vlans = join(" ", grep { defined } @vlans);
       $vlans =~ s/,/ /g;
       debug(5, "Finished VLAN expansion with trunktype=$trunktype\n");
-      debug(9, "Finished VLAN expansion -> \t$cmd\t$iface ($vlans)\n");
+      debug(9, "Finished VLAN expansion -> \t$cmd\t$iface (native: $nvlan [${$VLANS_byname}{$nvlan}]) ($vlans)\n");
       my $portnum = $iface;
       my $POE = ($POEFLAG ? "true" : "false");
       if ($cmd eq "TRUNK")
@@ -876,6 +899,17 @@ EOF
                 $mode_cmd trunk;
                 vlan members [ $vlans ];
 EOF
+	if ($nvlan)
+	{
+          $OUTPUT.=  <<EOF;
+		native-vlan-id ${$VLANS_byname}{$nvlan};
+EOF
+	}
+        else
+	{
+          debug(8, "No native VLAN assigned to port $iface\n");
+	}
+	
         if ($Model !~ /ex4200/)
         {
           $OUTPUT .= <<EOF;
@@ -1141,9 +1175,11 @@ sub build_trunktypes_from_config
     my @vlans = split(/,/, $vlans);
     debug(5, "Trunktype $name expanding\n");
     # Validate VLANs for each trunk type are defined
-    foreach my $k (@vlans)
+    foreach (@vlans)
     {
+      my $k = $_; # Don't modify upstream array
       $k =~ s/^\s*//; # Eliminate accidental space possibly introduced by continuation lines
+      $k =~ s/^N\///; # Strip native flag for this test
       if (!exists(${$VLANS_byname}{$k}))
       {
         debug(1, "VLAN Build Returned: ". Dumper(%{$VLANS}). " with byname: ". Dumper(%{$VLANS_byname}));
