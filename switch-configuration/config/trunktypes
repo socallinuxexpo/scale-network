@@ -15,22 +15,26 @@
 # This makes it possible to work around conflicts, but will be very confusing and
 # is thus, best avoided.
 #
+# If a VLAN Name is prefixed with "N/" (/ is not a valid VLAN Name character),
+# it flags the VLAN to be marked as Native (aka untagged) for this class of trunk
+# ports.
+#
 // Expo Booth Area switch Template
 
 // Uplink definition can be used for both Uplink and Downlink ports, but different colors
 // are desirable, so we define them separately here.
-exUplink		exInfra,exw-SLOW,exw-FAST,exReg, \
+exUplink		N/exInfra,exw-SLOW,exw-FAST,exReg, \
 				exSpkr,exAV,exSigns,exVmVndr, \
 				vendor_backbone	0x0a4a0a	0xffffff
-exDownlink		exInfra,exw-SLOW,exw-FAST,exReg, \
+exDownlink		N/exInfra,exw-SLOW,exw-FAST,exReg, \
 				exSpkr,exAV,exSigns,exVmVndr, \
 				vendor_backbone	0x0a1a3a	0xffffff
 exAP			exInfra,exw-SLOW, \
 				exw-FAST	0xa9f9ff	0x000000
-cfUplink		cfInfra,cfw-SLOW,cfw-FAST, \
+cfUplink		N/cfInfra,cfw-SLOW,cfw-FAST, \
 				cfSpkr,cfAV,cfNOC, \
 				cfSigns		0x0a4a0a	0xffffff
-cfDownlink		cfInfra,cfw-SLOW,cfw-FAST, \
+cfDownlink		N/cfInfra,cfw-SLOW,cfw-FAST, \
 				cfSpkr,cfAV,cfNOC,  \
 				cfSigns		0x0a1a3a	0xffffff
 cfAP			cfInfra,cfw-SLOW, \
