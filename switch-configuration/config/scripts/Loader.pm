@@ -298,47 +298,35 @@ sub detect_switch
     }
     die("Couldn't arp MAC Address for $IP on any interface\n") unless $arp;
     
-    ##FIXME## Horrible hack to accommodate fuzzy MAC matching due to toy switch
+    ## Sligthly less Horrible hack to accommodate fuzzy MAC matching due to toy switch
     ## deficiencies and inconsistent base MAC offsets in Juniper devices for me
     ## and vme interfaces.
-    ## Try xx:xx:xx:xx:xx:y0..yf and xx:xx:xx:xx:xx:Y0..Yf where Y is 0x7 or 0xf
-    ## depending on 
+    ## 
+    ## Juniper switches have eitehr a 64 (ELS 1U switches) or 128 (Legacy 1U switches)
+    ## block of MAC addresses assigned. Generally, the management port (me or vme)
+    ## is aligned at Base + 0x02. The Base can be determined by either
+    ## MAC & 0xff:ff:ff:ff:ff:c0 (ELS) or MAC & 0xff:ff:ff:ff:ff:80 (Legacy).
+    ## Since the MAC address we will receive will almost certainly be in the lower
+    ## 64 address range if it is a 128 address range, 0xC0 should work well enough
+    ## for our purposes.
+    my @M = split(/:/, $arp);
+    $M[5] = left(hex($M[5]) & 0xc0, 1);
+    print STDERR "Found base MAC \"", join(":", @M)."0", "\" from $arp\n";
     my @switchname;
-    foreach my $y (0xf0, 0x80)
+    foreach my $m (0..0xf)
     {
-      printf STDERR "Before the split, arp contains %s\n", $arp;
-      my @OT = split(/:/, $arp);
-      $OT[5] = hex($OT[5]);
-      printf STDERR "Before the %02lx split, \@OT contains %s\n", $y, Dumper(\@OT);
-      printf STDERR "Before the %02lx split, M[5] is %02lx\n", $y, $OT[5];
-      $OT[5] &= $y;
-      printf STDERR "After the %02lx split, M[5] is %02lx\n", $y, $OT[5];
-      foreach my $x (0x0..0xf)
-      {
-        my @MM = @OT;
-        $MM[5] |= $x;
-	$MM[5] = sprintf("%02lx", $MM[5]); # Convert back to hex (sigh)
-        my $MAC = join(":", @MM);
-        print "Looking for MAC $MAC in switchtypes table...";
-         @switchname = get_switch_by_mac($MAC);
-        print "Got ", scalar(@switchname), " names back from get_switch_by_mac($MAC)\n";
-        last if (scalar(@switchname) > 0); # Exit inner loop if we found something
-      }
-      last if (scalar(@switchname) > 0); # Exit outer loop if we found something
+      my @MM = @M; # Copy the base MAC
+      $MM[5] .= sprintf ("%1x", $m);
+      my $MAC = join(":", @MM);
+      print STDERR "Trying against MAC $MAC\n";
+      print STDERR "get_switch_by_mac($MAC)\n";
+      @switchname = get_switch_by_mac($MAC);
+      print STDERR "get_switch_by_mac($MAC) returned \"", join(",", @switchname), "\"\n";
+      next if(scalar(@switchname) < 1); # Try the next entry.
+      die("Error: Multiple matches for MAC address \"$MAC\":", @switchname) if(scalar(@switchname) > 1);
+      last;
     }
-    if (scalar(@switchname) < 1)
-    {
-        print STDERR "Error: No switchtype entry matching $arp\n";
-        sleep 10;
-        next; # Retry -- until file is corrected or a valid switch is provided
-    }
-    elsif (scalar(@switchname) > 1)
-    {
-        print STDERR "Error: $arp matches multiple switches (", join(", ", @switchname),").\n";
-        sleep 10;
-        get_switchtype("anonymous");
-        continue; # Retry -- until file is corrected or a valid switch is provided
-    }
+
     print "Found: $switchname[0].\n";
     my $switch = $switchname[0];
 

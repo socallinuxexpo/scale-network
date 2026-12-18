@@ -82,7 +82,8 @@ system("make 2>/dev/null >/dev/null") == 0 || send_abort("Failed make process, c
 chdir("config") || send_abort("Failed to chdir into config directory.", "$? : $!");
 get_switchtype("anonymous");
 #   Identify switch from MAC address
-#   Unfortunately, Juniper doesn't make this easy. The VME interface doesn't have a consistent MAC address or a consistent offset from the base MAC address.
+#   Unfortunately, Juniper doesn't make this easy. The VME interface doesn't have a consistent MAC address
+#   or a consistent offset from the base MAC address.
 #   We can, however, usually get away with the following assumptions:
 #      The base MAC address (or something close enough to it) can be assumed to be the reported MAC address with the last nibble zeroed.
 #        (xx:xx:xx:xx:xx:yy -> xx:xx:xx:xx:xx:y0)
